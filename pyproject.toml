@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tutanak"
+dynamic = ["version"]
+description = "Yerel toplantı kaydı, konuşmacı ayrımlı Türkçe döküm, ses profilleri ve Claude ile toplantı notu."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Güray Gür" }, { name = "Cengiz Onur İzci" }]
+keywords = ["meeting", "transcription", "diarization", "whisper", "turkish", "obsidian", "claude"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Natural Language :: Turkish",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pillow>=10.0",
+    "faster-whisper>=1.1.0",
+    "sherpa-onnx>=1.10",
+    "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10", "nvidia-cuda-nvrtc-cu12"]
+api = ["anthropic>=0.76"]
+
+[project.scripts]
+tutanak = "tutanak.cli:main"
+
+[project.urls]
+Kaynak = "https://github.com/guraygur0/tutanak"
+"İlham" = "https://github.com/Cengiz-onur-izci/toplanti-asistani"
+
+[tool.setuptools]
+packages = ["tutanak"]
+
+[tool.setuptools.dynamic]
+version = { attr = "tutanak.__version__" }

@@ -1,0 +1,20 @@
+# kişisel veri: kayıtlar, modeller, ses profilleri asla repoya girmez
+kayitlar/
+modeller/
+*.wav
+*.flac
+*.m4a
+*.jpg
+sesler.json
+aktif.json
+dizin.sqlite
+ayar.toml
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+
+# yerel ajan ayarları (kişisel yollar)
+.claude/
