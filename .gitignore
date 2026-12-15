@@ -18,3 +18,6 @@ dist/
 
 # yerel ajan ayarları (kişisel yollar)
 .claude/
+
+# değerlendirme TTS önbelleği
+degerlendirme/.onbellek/

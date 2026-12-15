@@ -77,3 +77,38 @@ def esle(kumeler: dict[str, list[float]], profiller: dict[str, dict], esik: floa
         sonuc[k] = (ad, round(skor, 3))
         alinan_ad.add(ad)
     return sonuc
+
+
+def kumeleri_birlestir(merkezler: dict[str, list], esik: float = 0.75,
+                       agirlik: dict[str, float] | None = None) -> tuple[dict[str, str], dict[str, list]]:
+    """Aynı kişiye ait olduğu hâlde ayrı düşmüş kümeleri birleştirir (tek bağlantılı, eşik üstü).
+
+    Ayrım uzun kayıtta bir kişiyi birden çok kümeye bölebilir. Ölçüm (sentetik, WeSpeaker):
+    aynı kişinin kümeleri arası 0,84–0,87, farklı kişiler arası en çok 0,64 → eşik 0,75.
+    Dönüş: ({eski: yeni}, {yeni: merkez}); yeni ad, gruptaki en çok konuşanın adıdır.
+    """
+    adlar = list(merkezler)
+    agirlik = agirlik or {a: 1.0 for a in adlar}
+    ebeveyn = {a: a for a in adlar}
+
+    def kok(a):
+        while ebeveyn[a] != a:
+            ebeveyn[a] = ebeveyn[ebeveyn[a]]
+            a = ebeveyn[a]
+        return a
+
+    for i, a in enumerate(adlar):
+        for b in adlar[i + 1:]:
+            if kosinus(merkezler[a], merkezler[b]) >= esik:
+                ebeveyn[kok(a)] = kok(b)
+    gruplar: dict[str, list[str]] = {}
+    for a in adlar:
+        gruplar.setdefault(kok(a), []).append(a)
+    eslem, yeni = {}, {}
+    for uyeler in gruplar.values():
+        bas = max(uyeler, key=lambda a: (agirlik.get(a, 0), a))
+        m = sum(_birim(merkezler[a]) * agirlik.get(a, 1.0) for a in uyeler)
+        yeni[bas] = _birim(m).tolist()
+        for a in uyeler:
+            eslem[a] = bas
+    return eslem, yeni

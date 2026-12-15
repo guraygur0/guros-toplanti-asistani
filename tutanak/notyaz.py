@@ -35,7 +35,8 @@ Her biri `- [ ] Kim: ne yapılacak` biçiminde; dökümde tarih geçiyorsa sonun
 ## İşaretlenen anlar
 ⭐ satırlarının her biri için o anda ne konuşulduğu, tek cümle.
 ## Ayrıntı
-Konu konu başlıklar; önemli yerlerde `[SS:DD]` zaman damgası (kaydın başından itibaren).
+Konu konu başlıklar; önemli yerlerde `[SS:DD]` zaman damgası: dökümdeki satırın İLK süresi
+(kayıt içi süre; oynatıcıda o ana atlanır), saat değil.
 ## Ekrandan notlar
 Karelerdeki önemli içerik (slayt başlıkları, sayılar, kod, tablo); hangi kareden olduğu.
 

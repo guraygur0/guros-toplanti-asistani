@@ -17,13 +17,43 @@ def aktif_yolu(ayar: Ayar) -> str:
     return os.path.join(ayar.ev, "aktif.json")
 
 
+def canli(pid: int) -> bool:
+    """Süreç hâlâ çalışıyor mu (Windows'ta PID yeniden kullanımına karşı çıkış koduna bakar)."""
+    if not pid:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    kod = ctypes.c_ulong()
+    ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(kod))
+    ctypes.windll.kernel32.CloseHandle(h)
+    return kod.value == 259  # STILL_ACTIVE
+
+
 def aktif(ayar: Ayar) -> dict | None:
     yol = aktif_yolu(ayar)
     if not os.path.exists(yol):
         return None
     a = oku_json(yol)
-    if os.path.exists(os.path.join(a["klasor"], "BITTI")):  # kaydedici kendi durmuş (süre sınırı, hata)
+    k = a["klasor"]
+    if os.path.exists(os.path.join(k, "BITTI")):  # kaydedici kendi durmuş (süre sınırı, hata)
         os.remove(yol)
+        return None
+    if not canli(a.get("pid")):
+        # Kaydedici çökmüş ya da bilgisayar kapanmış: ses parçaları diskte, kayıt kurtarılabilir.
+        with open(os.path.join(k, "kayit.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + "kaydedici beklenmedik biçimde durdu (süreç yok)\n")
+        open(os.path.join(k, "BITTI"), "w").close()
+        os.remove(yol)
+        print(f"⚠ Önceki kayıt yarıda kesilmiş (kaydedici çalışmıyor): {os.path.basename(k)}\n"
+              f"  Kaydedilen kısım korunuyor; işlemek için: tutanak isle \"{os.path.basename(k)}\"")
         return None
     return a
 
@@ -80,7 +110,8 @@ def durum(ayar: Ayar) -> None:
         return
     k = a["klasor"]
     d = oku_json(os.path.join(k, "durum.json"))
-    print(f"Kayıt sürüyor: {os.path.basename(k)}")
+    bayat = time.time() - os.path.getmtime(os.path.join(k, "durum.json"))
+    print(f"Kayıt sürüyor: {os.path.basename(k)}" + (f"  ⚠ kaydedici {bayat:.0f} sn'dir durum yazmıyor" if bayat > 10 else ""))
     print(f"Süre: {kisa_sure(d['t'])} · kare: {d['kare']}" + (" · ⏸ DURAKLATILDI" if d.get("duraklatildi") else ""))
     for kanal, ad in (("diger", "karşı taraf"), ("ben", "mikrofon")):
         c = d["kanallar"].get(kanal)

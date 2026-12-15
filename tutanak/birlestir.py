@@ -221,6 +221,67 @@ def _benzer_kelime(a: str, b: str) -> bool:
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
 
 
+def kelime_seviyeleri(kelimeler: list[Kelime], ses, sr: int = 16000) -> list[float]:
+    """Her kelimenin kendi aralığındaki RMS düzeyi (dB)."""
+    import math
+    sonuc = []
+    for k in kelimeler:
+        a, b = int(k.bas * sr), max(int(k.son * sr), int(k.bas * sr) + 1)
+        parca = ses[a:b]
+        rms = math.sqrt(float((parca * parca).mean())) if len(parca) else 0.0
+        sonuc.append(20 * math.log10(max(rms, 1e-6)))
+    return sonuc
+
+
+def etkinlik(ses, sr: int = 16000, kare_sn: float = 0.02, ustu_db: float = 10.0, genislet_sn: float = 0.3):
+    """Kanalda konuşma (ses) var mı: 20 ms karelerde, gürültü tabanının `ustu_db` üstü.
+
+    Döküme değil doğrudan sese bakar: döküm gürültüde kelime kaçırsa da etkinlik kaçmaz.
+    Dönüş: kare başına bool dizisi ve kare süresi.
+    """
+    import numpy as np
+    n = int(sr * kare_sn)
+    k = len(ses) // n
+    if k == 0:
+        return np.zeros(0, dtype=bool), kare_sn
+    rms = np.sqrt(np.mean(ses[:k * n].reshape(k, n) ** 2, axis=1)) + 1e-7
+    db = 20 * np.log10(rms)
+    taban = float(np.percentile(db, 20))
+    aktif = db > taban + ustu_db
+    g = int(genislet_sn / kare_sn)
+    if g:
+        aktif = np.convolve(aktif.astype(np.int32), np.ones(2 * g + 1, dtype=np.int32), "same") > 0
+    return aktif, kare_sn
+
+
+def enerji_yankisi(ben: list[Kelime], seviyeler: list[float], diger_etkin, kare_sn: float = 0.02,
+                   fark_db: float = 8.0, pencere: int = 5) -> tuple[list[Kelime], int]:
+    """Kısık sızıntıyı ses düzeyinden ayıklar (metin eşleşmesi gerekmez).
+
+    Kullanıcı mikrofona doğrudan konuşur; hoparlörden sızan karşı taraf sesi belirgin kısıktır
+    (ölçüm: kendi ses −11…−24 dB, sızıntı −23…−35 dB). Referans = mikrofondaki en yüksek %10'luk
+    kelime düzeyi (kullanıcının kendi sesi). Her kelimenin düzeyi, `pencere` kelimelik kayan medyanla
+    yumuşatılır (cümle sonundaki doğal kısılma tek kelimeyi attırmasın). Atılır: karşı taraf kanalı o an
+    etkinken söylenmiş ve yumuşatılmış düzeyi referanstan `fark_db` daha kısık kelime.
+    En az 8 kelime yoksa hiçbir şey yapılmaz.
+    """
+    if len(ben) < 8 or diger_etkin is None or len(diger_etkin) == 0:
+        return list(ben), 0
+    sirali = sorted(seviyeler)
+    referans = sirali[min(len(sirali) - 1, int(len(sirali) * 0.9))]
+    y = pencere // 2
+    kalan = []
+    for i, k in enumerate(ben):
+        komsu = sorted(seviyeler[max(0, i - y):i + y + 1])
+        duzey = komsu[len(komsu) // 2]
+        a, b = int(k.bas / kare_sn), max(int(k.son / kare_sn), int(k.bas / kare_sn) + 1)
+        parca = diger_etkin[a:b]
+        etkin = len(parca) > 0 and float(parca.mean()) > 0.5
+        if not (etkin and duzey < referans - fark_db):
+            kalan.append(k)
+    return kalan, len(ben) - len(kalan)
+
+
 def yankiyi_ayikla(ben: list[Ifade], diger: list[Ifade], esik: float = 0.6,
                    pencere: float = 3.0, kelime_payi: float = 0.5) -> tuple[list[Ifade], int]:
     """Kulaklıksız kayıtta mikrofona sızan karşı taraf ifadelerini atar.

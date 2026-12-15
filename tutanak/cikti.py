@@ -41,6 +41,7 @@ def markdown(olaylar: list[dict], baslangic: float, baslik: str,
     bas = dt.datetime.fromtimestamp(baslangic)
     saat = lambda sn: (bas + dt.timedelta(seconds=sn)).strftime("%H:%M:%S")
     satir = [f"# Döküm · {baslik} · {bas:%d.%m.%Y %H:%M}", ""]
+    satir.append(f"Kayıt başlangıcı {bas:%H:%M:%S}. Her satırda önce kayıt içi süre (oynatıcıdaki), sonra saat.")
     sure = max((o.get("son", o["t"]) for o in olaylar), default=0)
     satir.append(f"Süre: {kisa_sure(sure)} · Etiketler: K0, K1… = tanınmamış konuşmacı · "
                  "🖼 = ekran değişti · ⭐ = işaret · güveni düşük satırlar `(?)` ile işaretli")
@@ -56,7 +57,7 @@ def markdown(olaylar: list[dict], baslangic: float, baslik: str,
     if notlar:
         satir.append("")
     for o in olaylar:
-        z = f"`{saat(o['t'])}`"
+        z = f"`{kisa_sure(o['t'])} · {saat(o['t'])}`"
         if o["tur"] == "soz":
             sup = " (?)" if o.get("guven", 1) < 0.55 else ""
             satir.append(f"- {z} **{o['kim']}**: {o['metin']}{sup}")

@@ -32,6 +32,7 @@ class Ayar:
     parca_dakika: float = 10.0  # ses bu kadar dakikada bir yeni dosyaya geçer (çökme güvenliği)
     en_fazla_dakika: float = 240.0  # unutulan kayıt bu süre sonunda kendini durdurur
     ses_esigi: float = 0.62  # konuşmacı tanıma için kosinüs benzerlik eşiği
+    kume_birlestir: float = 0.75  # aynı kişiye bölünmüş kümeleri birleştirme eşiği (1 = kapalı)
     obsidian_klasor: str = ""  # doluysa not buraya da kopyalanır
     not_motoru: str = "claude-cli"  # "claude-cli" | "api" | "yok"
     claude_model: str = "claude-opus-5-5"
@@ -80,10 +81,11 @@ def yukle(yol: str | None = None) -> Ayar:
     for k, env in _ORTAM.items():
         if os.environ.get(env) is not None:
             setattr(a, k, os.environ[env])
-    a.kayitlar = os.path.expandvars(os.path.expanduser(a.kayitlar))
-    a.modeller = os.path.expandvars(os.path.expanduser(a.modeller))
+    yol_duzelt = lambda y: os.path.normpath(os.path.expandvars(os.path.expanduser(y)))
+    a.kayitlar = yol_duzelt(a.kayitlar)
+    a.modeller = yol_duzelt(a.modeller)
     if a.obsidian_klasor:
-        a.obsidian_klasor = os.path.expandvars(os.path.expanduser(a.obsidian_klasor))
+        a.obsidian_klasor = yol_duzelt(a.obsidian_klasor)
     return a
 
 

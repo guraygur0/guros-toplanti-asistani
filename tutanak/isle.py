@@ -8,8 +8,9 @@ import time
 from . import ses as S
 from .ayar import Ayar, oku_json, yaz_json
 from .birlestir import (etiketleri_uygula, ifadelere_bol, kelimelere_konusmaci, konusma_istatistigi,
-                        sinirlari_duzelt, temizle_ifadeler, yanki_kelimelerini_at, yankiyi_ayikla)
+                        enerji_yankisi, etkinlik, kelime_seviyeleri, sinirlari_duzelt, temizle_ifadeler, yanki_kelimelerini_at, yankiyi_ayikla)
 from .cikti import hepsini_yaz, kisa_sure
+from .kontrol import canli
 
 
 def _log(m: str) -> None:
@@ -50,7 +51,7 @@ def isle(klasor: str, ayar: Ayar, kisi: int | None = None, model_adi: str | None
     bilgi = oku_json(bilgi_yolu)
     bilgi.setdefault("ad", os.path.basename(klasor))
     if os.path.exists(os.path.join(klasor, "kayit.log")) and not os.path.exists(os.path.join(klasor, "BITTI")) \
-            and "baslangic" in bilgi and bilgi.get("pid") and _canli(bilgi["pid"]):
+            and "baslangic" in bilgi and bilgi.get("pid") and canli(bilgi["pid"]):
         raise SystemExit("Bu kayıt hâlâ sürüyor. Önce: tutanak durdur")
     if not S.ffmpeg_var():
         raise SystemExit("ffmpeg bulunamadı. Kur: winget install Gyan.FFmpeg (sonra terminali yeniden aç)")
@@ -92,8 +93,11 @@ def isle(klasor: str, ayar: Ayar, kisi: int | None = None, model_adi: str | None
     # 3) Konuşmacı ayrımı CPU'da, arka planda: Whisper GPU'da dökerken paralel ilerler.
     ayrim_isi = None
     if diger_var:
-        from concurrent.futures import ThreadPoolExecutor
-        havuz = ThreadPoolExecutor(max_workers=1)
+        # Ayrı süreç: sherpa-onnx çalışırken Python kilidini (GIL) tutuyor; iş parçacığında koşunca
+        # Whisper'ı aç bırakıyordu (ölçüm: 6 dk kayıt, mikrofon dökümü 2 sn → 64 sn).
+        from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+        havuz = (ThreadPoolExecutor(max_workers=1) if os.environ.get("TUTANAK_AYRIM_ISPARCACIGI")
+                 else ProcessPoolExecutor(max_workers=1))
         t_ayrim = time.time()
         ayrim_isi = havuz.submit(motor.ayir, sesler["diger"], ayar.modeller, kisi)
 
@@ -115,18 +119,34 @@ def isle(klasor: str, ayar: Ayar, kisi: int | None = None, model_adi: str | None
         _log(f"sistem sesi döküldü: {len(diger_kel)} kelime · {time.time() - t:.0f} sn")
         parcalar = ayrim_isi.result()
         havuz.shutdown()
+        diger_kel, _ = motor.bosluklari_doldur(whisper(), x, [(p.bas, p.son) for p in parcalar], diger_kel,
+                                               dil, istem)
         konusmaci_sayisi = len({p.konusmaci for p in parcalar})
         _log(f"ayrım: {len(parcalar)} parça · {konusmaci_sayisi} konuşmacı · {time.time() - t_ayrim:.0f} sn (paralel)")
         etiket = kelimelere_konusmaci(diger_kel, parcalar)
         etiket = [f"K{e}" if e is not None else "K?" for e in etiket]
-        diger_ifadeleri = ifadelere_bol(diger_kel, etiket, "diger")
-        sinirlari_duzelt(diger_ifadeleri)
-        diger_ifadeleri = temizle_ifadeler(diger_ifadeleri)
 
-        # 6) Ses profilleriyle adlandır
+        # 6) Ses gömmeleri: cümle düzeyinde düzeltme, sonra ses profilleriyle adlandır
         try:
             g = motor.Gommeci(ayar.modeller)
             merkezler = g.kume_merkezleri(x, parcalar)
+            from .kisiler import kumeleri_birlestir
+            sure = {}
+            for p in parcalar:
+                sure[f"K{p.konusmaci}"] = sure.get(f"K{p.konusmaci}", 0.0) + p.son - p.bas
+            eslem, merkezler = kumeleri_birlestir(merkezler, ayar.kume_birlestir, sure)
+            if any(a != b for a, b in eslem.items()):
+                _log("  aynı kişinin kümeleri birleştirildi: " +
+                     ", ".join(f"{a}→{b}" for a, b in sorted(eslem.items()) if a != b))
+                etiket = [eslem.get(e, e) for e in etiket]
+            if os.environ.get("TUTANAK_YENIDEN_ATA", "1") != "0":
+                etiket = motor.yeniden_ata(diger_kel, etiket, g, x, merkezler)
+        except Exception as e:
+            _log(f"  gömme adımı atlandı: {e}")
+        diger_ifadeleri = ifadelere_bol(diger_kel, etiket, "diger")
+        sinirlari_duzelt(diger_ifadeleri)
+        diger_ifadeleri = temizle_ifadeler(diger_ifadeleri)
+        try:
             from .kisiler import Profiller, esle
             pr = Profiller(ayar.profil_dosyasi)
             if pr.veri:
@@ -141,9 +161,16 @@ def isle(klasor: str, ayar: Ayar, kisi: int | None = None, model_adi: str | None
             notlar.append("Konuşmacı sayısı verilmedi; ayrım otomatik. Biliniyorsa `--kisi N` ayrımı iyileştirir.")
 
     # 7) Kulaklıksız kayıtta mikrofona sızan karşı taraf sesi: önce kelime, sonra ifade düzeyinde
+    if ben_kel or ("ben" in sesler and not S.sessiz_mi(sesler["ben"])):
+        e_ben, k_ben = etkinlik(sesler["ben"])
+        ben_kel, _ = motor.bosluklari_doldur(whisper(), sesler["ben"], motor.etkin_bolgeler(e_ben, k_ben),
+                                             ben_kel, dil, istem)
     atilan_kel = 0
     if ben_kel and diger_kel:
-        ben_kel, atilan_kel = yanki_kelimelerini_at(ben_kel, diger_kel)
+        etkin, kare = etkinlik(sesler["diger"])
+        ben_kel, n1 = enerji_yankisi(ben_kel, kelime_seviyeleri(ben_kel, sesler["ben"]), etkin, kare)
+        ben_kel, n2 = yanki_kelimelerini_at(ben_kel, diger_kel)
+        atilan_kel = n1 + n2
     if ben_kel:
         ben_ifadeleri = temizle_ifadeler(ifadelere_bol(ben_kel, [ayar.ben_adi] * len(ben_kel), "ben"))
     atilan = 0
@@ -178,20 +205,3 @@ def isle(klasor: str, ayar: Ayar, kisi: int | None = None, model_adi: str | None
              f"  tutanak adlandir {tanimsiz[0]}=<Ad> --ogret")
     _log(yollar["md"])
     return yollar
-
-
-def _canli(pid: int) -> bool:
-    if os.name != "nt":
-        try:
-            os.kill(pid, 0)
-            return True
-        except OSError:
-            return False
-    import ctypes
-    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
-    if not h:
-        return False
-    kod = ctypes.c_ulong()
-    ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(kod))
-    ctypes.windll.kernel32.CloseHandle(h)
-    return kod.value == 259  # STILL_ACTIVE

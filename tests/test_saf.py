@@ -155,6 +155,58 @@ class YankiKelime(unittest.TestCase):
         self.assertEqual(B.yanki_kelimelerini_at(ben, diger)[1], 0)
 
 
+class EnerjiYankisi(unittest.TestCase):
+    def _ses(self):
+        sr = 16000
+        x = np.zeros(sr * 20, dtype=np.float32)
+        rng = np.random.default_rng(0)
+        x[sr * 1:sr * 5] = rng.normal(0, 0.2, sr * 4)     # kullanıcı: yüksek
+        x[sr * 8:sr * 12] = rng.normal(0, 0.015, sr * 4)  # sızıntı: ~−22 dB kısık
+        x[sr * 15:sr * 17] = rng.normal(0, 0.18, sr * 2)  # kullanıcı araya giriyor (karşı taraf konuşurken)
+        return x
+
+    def test_kisik_sizinti_atilir_araya_girme_kalir(self):
+        x = self._ses()
+        ben = [kel(1 + i * 0.4, 1.3 + i * 0.4, f" a{i}") for i in range(10)]
+        ben += [kel(8 + i * 0.4, 8.3 + i * 0.4, f" s{i}") for i in range(10)]
+        ben += [kel(15 + i * 0.4, 15.3 + i * 0.4, f" g{i}") for i in range(5)]
+        diger = np.zeros(16000 * 20, dtype=np.float32)
+        diger[16000 * 7:16000 * 18] = np.random.default_rng(1).normal(0, 0.2, 16000 * 11)
+        etkin, kare = B.etkinlik(diger)
+        kalan, n = B.enerji_yankisi(ben, B.kelime_seviyeleri(ben, x), etkin, kare)
+        self.assertEqual(n, 10)
+        self.assertEqual({k.metin[1] for k in kalan}, {"a", "g"})
+
+    def test_az_kelimede_dokunmaz(self):
+        x = self._ses()
+        ben = [kel(8 + i * 0.4, 8.3 + i * 0.4, " s") for i in range(5)]
+        etkin, kare = B.etkinlik(x)
+        self.assertEqual(B.enerji_yankisi(ben, B.kelime_seviyeleri(ben, x), etkin, kare)[1], 0)
+
+    def test_etkinlik(self):
+        x = self._ses()
+        etkin, kare = B.etkinlik(x, genislet_sn=0)
+        self.assertTrue(etkin[int(2 / kare)])
+        self.assertFalse(etkin[int(6.5 / kare)])
+
+
+class YenidenAta(unittest.TestCase):
+    def test_yanlis_kumedeki_cumle_tasinir(self):
+        from tutanak import motor
+
+        class SahteGommeci:
+            # Ses örneğinin değeri kimin konuştuğunu kodlar: 1 → A yönü, 2 → B yönü
+            def gomme(self, x):
+                return np.array([1.0, 0.0]) if float(np.median(x)) < 1.5 else np.array([0.0, 1.0])
+
+        ses = np.ones(16000 * 10, dtype=np.float32)
+        ses[16000 * 5:] = 2.0  # 5. saniyeden sonra B konuşuyor
+        k = [kel(0.5, 1.5, " Bir"), kel(1.5, 2.5, " iki."), kel(5.5, 6.5, " Üç"), kel(6.5, 7.5, " dört.")]
+        etiket = ["K0", "K0", "K0", "K0"]  # ayrım hepsini K0 sanmış
+        yeni = motor.yeniden_ata(k, etiket, SahteGommeci(), ses, {"K0": [1.0, 0.0], "K1": [0.0, 1.0]})
+        self.assertEqual(yeni, ["K0", "K0", "K1", "K1"])
+
+
 class Etiket(unittest.TestCase):
     def test_ham_etikete_gore_yeniden_adlandirma(self):
         i = B.Ifade(0, 1, "K0", "x", "diger", ham="K0")
@@ -227,6 +279,15 @@ class Profil(unittest.TestCase):
                "K2": rng.normal(size=192).tolist()}
         e = kisiler.esle(kum, pr, 0.6)
         self.assertEqual({k: v[0] for k, v in e.items()}, {"K0": "Mert", "K1": "Cengiz"})
+
+    def test_kume_birlestir(self):
+        rng = np.random.default_rng(3)
+        a, b = rng.normal(size=64), rng.normal(size=64)
+        m = {"K0": a.tolist(), "K1": b.tolist(), "K2": (a + rng.normal(scale=0.2, size=64)).tolist()}
+        eslem, yeni = kisiler.kumeleri_birlestir(m, 0.75, {"K0": 10, "K1": 5, "K2": 30})
+        self.assertEqual(eslem, {"K0": "K2", "K1": "K1", "K2": "K2"})  # en çok konuşanın adı kalır
+        self.assertEqual(sorted(yeni), ["K1", "K2"])
+        self.assertEqual(kisiler.kumeleri_birlestir(m, 1.01)[0], {"K0": "K0", "K1": "K1", "K2": "K2"})
 
     def test_ogret_ortalama(self):
         with tempfile.TemporaryDirectory() as d:

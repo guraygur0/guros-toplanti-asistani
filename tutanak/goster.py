@@ -101,7 +101,7 @@ def olustur(klasor: str) -> str:
     veri = oku_json(yol)
     veri.pop("kelimeler", None)
     baslik = html.escape(f"{veri.get('ad', '')} · Tutanak")
-    gomulu = json.dumps(veri, ensure_ascii=False).replace("</", "<\\/")
+    gomulu = json.dumps(veri, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     sayfa = SABLON.replace("__BASLIK__", baslik).replace("__VERI__", gomulu)
     hedef = os.path.join(klasor, "izle.html")
     with open(hedef, "w", encoding="utf-8") as f:

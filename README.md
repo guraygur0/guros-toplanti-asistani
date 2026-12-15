@@ -38,7 +38,7 @@ Ses ve ekran bilgisayardan çıkmaz. Döküm, konuşmacı ayrımı ve tanıma ta
 |---|---|---|
 | Konuşmacı ayrımı hızı | `os.cpu_count()` iş parçacığı | Ölçülmüş üst sınır (6). 20 çekirdekte **19× hızlı** (364 sn → 19 sn, 106 sn ses) |
 | İşleme düzeni | Ayrım → her parçayı ayrı Whisper | Whisper (GPU) ve ayrım (CPU) **paralel**; kanal tek seferde dökülür. Örnek toplantı: 128 sn → **10 sn** |
-| Konuşmacı ataması | Parça başına döküm; üst üste binen parçalarda aynı cümle iki kişiye | **Kelime düzeyi**: her kelime en çok örtüştüğü konuşmacıya; sınırda kayan kelime noktalamaya göre düzeltilir |
+| Konuşmacı ataması | Parça başına döküm; üst üste binen parçalarda aynı cümle iki kişiye | **Kelime düzeyi** atama, noktalamaya göre sınır düzeltme, cümle düzeyinde gömmeyle yeniden atama, bölünmüş kümelerin birleştirilmesi |
 | Kulaklıksız kayıt | Döküm çift satır | Mikrofona sızan karşı taraf sesi **kelime + ifade düzeyinde** (bulanık eşleşme) ayıklanır |
 | Konuşmacı adları | Her toplantıda K0, K1… | **Ses profilleri** ile otomatik ad; `adlandir` ile yeniden işlemeden düzeltme |
 | Whisper uydurmaları | Tekrar uyarısı | "Altyazı M.K.", "İzlediğiniz için teşekkürler" vb. ayıklanır; tekrar döngüleri sıkıştırılır; şüpheli segment (sıkıştırma oranı, sessizlik olasılığı) atılır; ad/terim sözlüğü Whisper'a ipucu |
@@ -48,7 +48,7 @@ Ses ve ekran bilgisayardan çıkmaz. Döküm, konuşmacı ayrımı ve tanıma ta
 | Kayıt sırasında | Süre, kare sayısı | Ses seviyeleri, "mikrofon 2 dk'dır sessiz" uyarısı, **duraklat/devam**, **⭐ işaret**, unutulan kayda süre sınırı |
 | Çıktı | `dokum.md` | `dokum.md/json/srt/vtt`, `izle.html`, konuşma süresi tablosu, `not.md`, `gorevler.json` |
 | Eski kayıtlar | — | Cengiz'in biçimindeki kayıtlar (`diger.wav`/`ben.wav`) da işlenir |
-| Test | — | 36 birim testi (CI: Windows + Ubuntu) |
+| Test | — | 41 birim testi (CI: Windows + Ubuntu) + puanlayan değerlendirme düzeneği |
 
 ## Gereksinimler
 
@@ -110,10 +110,35 @@ kaydedici ─┬─ loopback  → parça WAV'lar ─┐
                                                                      └→ Claude → not.md (+ Obsidian)
 ```
 
-Ölçümler (RTX 3070 Laptop, 20 mantıksal çekirdek; üç kişilik, 106 sn'lik sentetik Türkçe toplantı):
-toplam işleme 10 sn, konuşmacılar doğru ayrıldı, kulaklıksız yankı tamamen ayıklandı; farklı cümlelerle
-ikinci toplantıda ses profili benzerliği doğru kişide 0,92–0,95, yanlış kişide 0,27–0,38 (eşik 0,62).
-Gerçek toplantıda mikrofon, oda ve üst üste konuşma sonucu değiştirir.
+## Ölçülen kalite
+
+[`degerlendirme/`](degerlendirme/) bilinen konuşmacılı sentetik toplantılar üretip hattı kelime düzeyinde
+puanlar. RTX 3070 Laptop, 20 mantıksal çekirdek, sürüm 1.1:
+
+| Senaryo | Ses | İşleme | Konuşmacı doğruluğu | WER* | Küme | Yankı / uydurma |
+|---|---|---|---|---|---|---|
+| S1 · 3 kişi, temiz | 61 sn | 8 sn | %100 | %4,9 | 2/2 | 0 / 0 |
+| S2 · 5 kişi, kısa onaylar | 100 sn | 17 sn | %100 | %17,0 | 4/4 | 0 / 0 |
+| S3 · üst üste konuşma, 15 dB gürültü, kulaklıksız, cihaz değişimi | 84 sn | 14 sn | %93,2 | %18,4 | 3/3 | 3 / 0 |
+| S4 · 6 dk, 5 kişi | 363 sn | 82 sn | %99,3 | %9,2 | 4/4 | 0 / 0 |
+| S5 · uzun sessizlikler | 189 sn | 8 sn | %100 | %11,3 | 2/2 | 0 / 0 |
+
+\* WER'in çoğu TTS telaffuzundan ("hackathon" → "hacı katon", eSpeak'in robotik sesi). Gerçek toplantıda
+mikrofon, oda ve üst üste konuşma sonucu değiştirir. 1 saatlik kayıt ≈ 12–15 dk işleme (darboğaz CPU'daki ayrım).
+
+1.0 → 1.1'de ölçümle bulunup düzeltilenler:
+
+- Uzun kayıtta bir kişi birden çok kümeye bölünüyordu (6 dk, 4 kişi → 6 küme). Merkezleri 0,75'ten çok benzeyen
+  kümeler birleştiriliyor (aynı kişi 0,84–0,87, farklı kişiler en çok 0,64): **%88,4 → %99,3**.
+- Ayrım iki kişinin art arda cümlelerini tek bölgeye koyabiliyordu. Cümle düzeyinde gömme ile yeniden atama:
+  temel senaryoda **%95 → %100**, zor senaryoda **%86 → %93**.
+- Whisper'ın VAD'ı kısa onayları ("Tamam.") kesiyordu. Ayrımın bulduğu ama dökümde karşılığı olmayan, içinde
+  konuşma düzeyinde enerji bulunan boşluklar ikinci geçişte ayrı dökülüyor (enerji kapısı olmadan Whisper
+  sessiz boşluklarda "için teşekkür ederim" uyduruyordu).
+- Ayrım iş parçacığında çalışınca Python kilidini tutup Whisper'ı aç bırakıyordu (mikrofon dökümü 2 sn → 63 sn).
+  Ayrı süreçte: bütün senaryolar **1,5–2× hızlı**.
+- Kulaklıksız kayıtta sızıntı ayrıca ses düzeyinden ayıklanıyor (kendi ses −11…−24 dB, sızıntı −23…−35 dB).
+- Kaydedici çökerse kayıt "sürüyor" görünüp yeni kaydı engelliyordu; artık algılanıp kurtarılıyor.
 
 ## Gizlilik ve hukuk
 
