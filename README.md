@@ -1,10 +1,10 @@
-# Tutanak
+# GurOS Toplantı Asistanı
 
 **Türkçe** · [English](#english)
 
 Görüntülü toplantıları (Meet, Zoom, Teams, Discord…) **kendi bilgisayarında** kaydeden; konuşmacı ayrımlı
 Türkçe döküm, tıklanabilir oynatıcı, ses profilleriyle **adıyla tanınan konuşmacılar**, bütün toplantılarda
-arama ve Claude ile toplantı notu çıkaran bir araç.
+arama ve Claude ile toplantı notu çıkaran bir araç. Komut adı: `tutanak`.
 
 Ses ve ekran bilgisayardan çıkmaz. Döküm, konuşmacı ayrımı ve tanıma tamamen yereldir; ağ yalnız
 (isteğe bağlı) not yazımında kullanılır.
@@ -60,8 +60,8 @@ Ses ve ekran bilgisayardan çıkmaz. Döküm, konuşmacı ayrımı ve tanıma ta
 ## Kurulum
 
 ```powershell
-git clone https://github.com/guraygur0/tutanak.git
-cd tutanak
+git clone https://github.com/guraygur0/guros-toplanti-asistani.git
+cd guros-toplanti-asistani
 pip install -e .            # NVIDIA GPU ve torch yoksa: pip install -e .[gpu]
 tutanak modeller            # ayrım modelleri + Whisper (önbellekte varsa inmez)
 tutanak skill               # Claude Code skill'i: "toplantıyı kaydet" de yeter
@@ -164,9 +164,9 @@ Kod: [MIT](LICENSE) (Güray Gür, Cengiz Onur İzci). İndirilen modellerin kend
 
 <a id="english"></a>
 
-# Tutanak (English)
+# GurOS Meeting Assistant (English)
 
-*Tutanak* is Turkish for "minutes" (of a meeting). A local-first tool that records video meetings on your own
+The command is `tutanak` — Turkish for "minutes" (of a meeting). A local-first tool that records video meetings on your own
 Windows machine and produces a **speaker-separated transcript**, a click-to-seek player, **speakers recognised
 by name** through voice profiles, search across every meeting, and meeting notes written by Claude.
 

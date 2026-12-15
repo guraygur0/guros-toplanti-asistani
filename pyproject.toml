@@ -34,7 +34,7 @@ api = ["anthropic>=0.76"]
 tutanak = "tutanak.cli:main"
 
 [project.urls]
-Kaynak = "https://github.com/guraygur0/tutanak"
+Kaynak = "https://github.com/guraygur0/guros-toplanti-asistani"
 "İlham" = "https://github.com/Cengiz-onur-izci/toplanti-asistani"
 
 [tool.setuptools]
