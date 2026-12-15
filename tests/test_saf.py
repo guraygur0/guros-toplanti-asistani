@@ -272,9 +272,9 @@ class Gorsel(unittest.TestCase):
 class Profil(unittest.TestCase):
     def test_esle_bire_bir_ve_esik(self):
         rng = np.random.default_rng(1)
-        cengiz, efe = rng.normal(size=192), rng.normal(size=192)
-        pr = {"Cengiz": {"gomme": cengiz.tolist(), "ornek": 1}, "Mert": {"gomme": efe.tolist(), "ornek": 1}}
-        kum = {"K0": (efe + rng.normal(scale=0.3, size=192)).tolist(),
+        cengiz, mert = rng.normal(size=192), rng.normal(size=192)
+        pr = {"Cengiz": {"gomme": cengiz.tolist(), "ornek": 1}, "Mert": {"gomme": mert.tolist(), "ornek": 1}}
+        kum = {"K0": (mert + rng.normal(scale=0.3, size=192)).tolist(),
                "K1": (cengiz + rng.normal(scale=0.3, size=192)).tolist(),
                "K2": rng.normal(size=192).tolist()}
         e = kisiler.esle(kum, pr, 0.6)
