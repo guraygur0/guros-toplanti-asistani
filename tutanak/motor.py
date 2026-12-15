@@ -11,6 +11,7 @@ import sys
 import numpy as np
 
 from .birlestir import Kelime, Parca
+from .ayar import log
 from .temizle import segment_supheli_mi
 
 SR = 16000
@@ -20,7 +21,7 @@ ESKI_GOMME = "emb.onnx"  # Cengiz'in kur.py'sinin indirdiği ad
 
 
 def _log(m: str) -> None:
-    print(m, flush=True)
+    log(m)
 
 
 def is_parcacigi() -> int:

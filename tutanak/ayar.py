@@ -118,3 +118,13 @@ def yaz_json(yol: str, veri, **kw) -> None:
     with open(gecici, "w", encoding="utf-8") as f:
         json.dump(veri, f, **kw)
     os.replace(gecici, yol)
+
+
+def log(m: str) -> None:
+    """Konsol kodlaması Türkçeyi taşımasa da (cp1252, cp437) çökmeden yazar."""
+    import sys
+    try:
+        print(m, flush=True)
+    except UnicodeEncodeError:
+        kod = getattr(sys.stdout, "encoding", None) or "ascii"
+        print(m.encode(kod, "replace").decode(kod), flush=True)

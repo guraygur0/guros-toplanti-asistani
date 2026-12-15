@@ -6,7 +6,7 @@ import os
 import time
 
 from . import ses as S
-from .ayar import Ayar, oku_json, yaz_json
+from .ayar import Ayar, log, oku_json, yaz_json
 from .birlestir import (etiketleri_uygula, ifadelere_bol, kelimelere_konusmaci, konusma_istatistigi,
                         enerji_yankisi, etkinlik, kelime_seviyeleri, sinirlari_duzelt, temizle_ifadeler, yanki_kelimelerini_at, yankiyi_ayikla)
 from .cikti import hepsini_yaz, kisa_sure
@@ -14,7 +14,7 @@ from .kontrol import canli
 
 
 def _log(m: str) -> None:
-    print(m, flush=True)
+    log(m)
 
 
 def kareler(klasor: str) -> list[tuple[float, str]]:
